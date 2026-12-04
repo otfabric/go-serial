@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   ci:
-    uses: otfabric/.github/.github/workflows/go-ci.yml@v3.8.0
+    uses: otfabric/.github/.github/workflows/go-ci.yml@361efddd420a4d8fa83d640ea786f5a093be985d
     with:
       # otfabric-policy runs in docs.yml, on every pull request and push to main.
       run-policy: false
@@ -21,7 +21,6 @@ jobs:
       coverage-min: "90"
       fuzz-time: 10s
       codecov-name: go-serial
-      go-versions: '["1.26", "1.27"]'
     secrets: inherit
 
   cross-build:
