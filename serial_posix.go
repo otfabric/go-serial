@@ -183,7 +183,9 @@ func checkCharDevice(fd int) error {
 
 // Close restores the saved termios settings and closes the descriptor. A
 // Read or Write blocked in another goroutine returns ErrClosed; Close waits
-// for it to give up the descriptor before closing it.
+// for it to give up the descriptor before closing it. No timeout is
+// involved: a woken call leaves its non-blocking system call and its wait
+// at once, so Close waits only for that, tcsetattr and close(2).
 func (p *port) Close() (err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

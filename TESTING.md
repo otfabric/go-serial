@@ -97,6 +97,25 @@ Rows that apply and have no test: L2 on a Windows port (it is tested on its gate
 
 `TestCloseUnblocksRead` and `TestCloseUnblocksWrite` do not sleep. The POSIX `port` calls an unexported hook, nil outside tests, before each wait for the descriptor and before a call unregisters. The test starts `Close` when the call has reached its wait, holds the call in the hook once `Close` has woken it, and then takes the port's mutex: `Close` gives the mutex up only while it waits for the call, or when it returns, so the state the test reads is one of those two. With the wait removed from `Close` both tests fail.
 
+## Callback isolation matrix
+
+The callback regression rows C1 to C12 (otfabric/engineering `standards/concurrency.md`, policy 1.8, CONC-R01 and CONC-R02) cover application code that the library calls. go-serial has no such call site: `Config` has no function or interface field (`config.go`), the `Port` that `Open` returns is the caller's, not injected, and `ModemLines` is implemented by the library. The only function values are platform hooks set in `init` (`serial.go`, `serial_posix.go`, `serial_windows.go`), system-call seams that tests replace (`modemIoctl`, `rs485Ioctl`, `createFile`) and the port's test hook, nil outside tests. There is no logger, metrics or observer, and no goroutine. The only caller-supplied input is the `[]byte` of `Read` and `Write`. No row has a mechanism to test.
+
+| Row | Reason it does not apply |
+|---|---|
+| C1 A callback blocks indefinitely | n/a: no callback. A `Read` or `Write` that waits for the device blocks only the caller's call, and `Close` wakes it (L3, L4) |
+| C2 A callback re-enters the API that called it | n/a: no callback runs inside a `Port` method |
+| C3 A callback calls another API of the library | n/a: no callback; the port mutex is held only to register a call and in `Close`, never across code the library does not own |
+| C4 A callback calls `Close` | n/a: no callback. `Close` from another goroutine during I/O is L2 to L4 |
+| C5 Every execution reservation is occupied | n/a: no execution reservation, budget or pool |
+| C6 Timeouts repeat under sustained load | n/a: a `Read` time-out starts no goroutine and leaves no queue or reservation; it unregisters the call before returning |
+| C7 A result arrives after its deadline, session end or `Close` | n/a: no callback result is applied; I/O after `Close` returns `ErrClosed` (`TestIOAfterCloseReturnsErrClosed`) |
+| C8 An observer or event consumer blocks or fails during a state change | n/a: no observer, event consumer or logger; failures are returned as errors ([ERRORS.md](ERRORS.md)) |
+| C9 A store commits and then fails or stops responding | n/a: no store or persistence |
+| C10 A callback panics or calls `runtime.Goexit` during a concurrent mutation | n/a: no callback, so no lock can be left held by one |
+| C11 Shutdown while a callback is abandoned | n/a: no callback to abandon and no worker goroutine; `Close` waits only for the library's own woken system calls (package documentation, "Timeouts and Close") |
+| C12 No callback is configured | n/a: nothing can be configured |
+
 ## Coverage policy
 
 The gate is 90%: `coverage-min` in [ci.yml](.github/workflows/ci.yml) and `COVER_MIN` in the [Makefile](Makefile). Never lower it.
