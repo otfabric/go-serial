@@ -22,6 +22,8 @@ Config.Timeout applies to Read on all platforms; Write timeout is honored on Win
 
 Close restores prior termios/DCB settings when possible, then closes the fd/handle. Close may be called more than once and from several goroutines. Close also cancels I/O: a Read or Write in progress in another goroutine returns ErrClosed, Close waits until it has returned before it closes the descriptor or handle, and Read and Write after Close return ErrClosed. On Windows the cancel is CancelIoEx on the port's handle.
 
+On POSIX systems Close involves no timeout. The descriptor is non-blocking and every Read and Write waits in poll or select beside a wake descriptor that Close signals, so Close returns once each woken call has left the non-blocking system call it was in, then restores the termios settings (applied at once, without waiting for output to drain) and closes the descriptor; those two system calls take as long as the driver takes. The Windows bound, which depends on the driver honouring the cancel, is in LIMITATIONS.md.
+
 On Windows Config.Address must be a device name such as COM3 or \\\\.\\COM10; see Config.Address and Config.UncheckedAddress. Config.VerifySettings makes Open on POSIX systems check that the port took the settings.
 
 Config.FlowControl sets RTS/CTS or XON/XOFF flow control, and DTR/DSR on Windows. The port Open returns also implements ModemLines: SetDTR and SetRTS drive the modem control outputs and ModemStatus reads CTS, DSR, RI and DCD.
