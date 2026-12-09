@@ -28,6 +28,29 @@ const (
 	commClrDTR = 6 // CLRDTR
 )
 
+// ClearCommError error flags.
+const (
+	commRxOver   = 0x0001 // CE_RXOVER
+	commOverrun  = 0x0002 // CE_OVERRUN
+	commRxParity = 0x0004 // CE_RXPARITY
+	commFrame    = 0x0008 // CE_FRAME
+	commBreak    = 0x0010 // CE_BREAK
+)
+
+// addCommErrors counts the ClearCommError flags into e: each flag set is one
+// more (Windows reports that an error happened since the last call, not how
+// many characters had it).
+func addCommErrors(e *LineErrors, flags uint32) {
+	for _, f := range []struct {
+		bit   uint32
+		count *uint64
+	}{{commFrame, &e.Framing}, {commRxParity, &e.Parity}, {commOverrun, &e.Overrun}, {commRxOver, &e.BufferOverrun}, {commBreak, &e.Break}} {
+		if flags&f.bit != 0 {
+			*f.count++
+		}
+	}
+}
+
 // GetCommModemStatus bits.
 const (
 	commCTSOn  = 0x0010 // MS_CTS_ON

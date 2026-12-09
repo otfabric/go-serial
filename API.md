@@ -78,6 +78,16 @@ Methods: `Normalized()` returns the config with the defaults filled in, and `Val
 
 `ModemStatus` has `CTS`, `DSR`, `RI` and `DCD`, true when asserted. `Close` does not restore the levels `SetDTR` and `SetRTS` set ([ARCHITECTURE.md](ARCHITECTURE.md#state-saved-and-restored)). `SetRTS` returns `ErrLineInUse` under `FlowRTSCTS` or with RS-485 enabled, `SetDTR` under `FlowDTRDSR`; a closed port returns `ErrClosed`; a port without modem lines (a pseudo-terminal) returns the operating system's error, wrapped as `serial: set DTR: …`, `serial: set RTS: …` or `serial: modem status: …`.
 
+`LineErrorCounter` is implemented by the port `Open` returns on Linux and Windows (`p.(serial.LineErrorCounter)`): `LineErrors() (LineErrors, error)` counts the characters the receiver flagged since the port opened — `Framing`, `Parity`, `Overrun`, `BufferOverrun` and `Break`; `LineErrors.Sub` is the counts since an earlier reading and `LineErrors.Any` whether any is not 0 — so a caller can say why a frame arrived broken (a parity setting or baud rate that does not match the device's, a break on the line).
+
+| Platform | Source |
+|---|---|
+| Linux | `TIOCGICOUNT` (`struct serial_icounter_struct`), less the reading taken when the port opened |
+| Windows | `ClearCommError`: each error flag it reports adds 1 (Windows reports that an error happened since the last call, not on how many characters) |
+| macOS, the BSDs | `ErrUnsupportedPlatform` |
+
+A device that keeps no counters (a pseudo-terminal) returns the operating system's error, wrapped as `serial: line errors: …`; a closed port returns `ErrClosed`.
+
 ## `modbus`
 
 | Symbol | Purpose |

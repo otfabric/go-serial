@@ -20,6 +20,7 @@ var (
 
 	procEscapeCommFunction = modkernel32.NewProc("EscapeCommFunction")
 	procGetCommModemStatus = modkernel32.NewProc("GetCommModemStatus")
+	procClearCommError     = modkernel32.NewProc("ClearCommError")
 )
 
 func GetCommState(handle syscall.Handle, dcb *c_DCB) (err error) {
@@ -84,6 +85,18 @@ func escapeCommFunction(handle syscall.Handle, fn uint32) (err error) {
 
 func getCommModemStatus(handle syscall.Handle, status *uint32) (err error) {
 	r1, _, e1 := syscall.SyscallN(procGetCommModemStatus.Addr(), uintptr(handle), uintptr(unsafe.Pointer(status)))
+	if r1 == 0 {
+		if e1 != 0 {
+			err = error(e1)
+		} else {
+			err = syscall.EINVAL
+		}
+	}
+	return
+}
+
+func clearCommError(handle syscall.Handle, errs *uint32, stat *byte) (err error) {
+	r1, _, e1 := syscall.SyscallN(procClearCommError.Addr(), uintptr(handle), uintptr(unsafe.Pointer(errs)), uintptr(unsafe.Pointer(stat)))
 	if r1 == 0 {
 		if e1 != 0 {
 			err = error(e1)

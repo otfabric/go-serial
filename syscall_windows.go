@@ -15,3 +15,4 @@ package serial
 //sys SetCommTimeouts(handle syscall.Handle, timeouts *c_COMMTIMEOUTS) (err error)
 //sys escapeCommFunction(handle syscall.Handle, fn uint32) (err error) = EscapeCommFunction
 //sys getCommModemStatus(handle syscall.Handle, status *uint32) (err error) = GetCommModemStatus
+//sys clearCommError(handle syscall.Handle, errs *uint32, stat *byte) (err error) = ClearCommError

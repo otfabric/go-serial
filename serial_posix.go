@@ -28,6 +28,11 @@ type port struct {
 	// SetRTS and SetDTR may drive their line.
 	lines Config
 
+	// lineErrorBase is the receiver's error counters when the port opened
+	// (the driver counts from when it set the port up): LineErrors counts
+	// from it.
+	lineErrorBase LineErrors
+
 	// mu guards closed, active and wake against Close. Read and Write
 	// register as active while they use fd; Close marks the port closed,
 	// wakes their waits through the wake pipe and closes fd only once no
@@ -164,6 +169,9 @@ func (p *port) open(c *Config) (err error) {
 	}
 	p.timeout = c.Timeout
 	p.lines = Config{FlowControl: c.FlowControl, RS485: RS485Config{Enabled: c.RS485.Enabled}}
+	// A device that keeps no counters leaves the base at 0; LineErrors then
+	// returns the device's error.
+	p.lineErrorBase, _ = readLineErrors(p.fd)
 	return
 }
 

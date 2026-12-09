@@ -132,6 +132,7 @@ Several Go serial libraries exist. This table compares go-serial with [bugst/go-
 - **Protocol-neutral**: no built-in protocol logic. Use it for any serial-based protocol (custom, Modbus RTU, etc.).
 - **RS-485**: optional RS-485 driver configuration where the OS supports it.
 - **Flow control and modem lines**: RTS/CTS and XON/XOFF flow control (DTR/DSR on Windows), and `SetDTR`, `SetRTS` and `ModemStatus` through `ModemLines`. Tested over a PTY and against a replaced ioctl, not on hardware ([LIMITATIONS.md](LIMITATIONS.md#not-verified)).
+- **Line errors**: `LineErrors` through `LineErrorCounter` counts the framing errors, parity errors, overruns and breaks the receiver flagged since the port opened (Linux `TIOCGICOUNT`, Windows `ClearCommError`). Tested against a replaced ioctl and over a PTY (which keeps no counters), not on hardware.
 
 ## What this library is not
 
