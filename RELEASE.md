@@ -4,6 +4,7 @@
 
 ### Added
 
+- `FlowDTRDSR` on Linux, macOS and the BSDs, in user space: the port samples DSR every 2 ms and suspends its output in the driver while DSR is low, and drops DTR while 2048 or more received bytes wait unread, raising it at 512. `Open` with it no longer fails with `ErrUnsupportedPlatform`; it fails with the operating system's error on a port whose modem lines cannot be read. Bytes already in the UART's FIFO still go out after DSR drops ([LIMITATIONS.md](LIMITATIONS.md)).
 - `LineErrors` and `LineErrorCounter`, implemented by the port `Open` returns on Linux (`TIOCGICOUNT`, counted from the port's open) and Windows (`ClearCommError`, one per error flag reported): the framing errors, parity errors, overruns, buffer overruns and breaks the receiver flagged. macOS and the BSDs return `ErrUnsupportedPlatform`.
 
 ---

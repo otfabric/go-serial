@@ -26,7 +26,7 @@ On POSIX systems Close involves no timeout. The descriptor is non-blocking and e
 
 On Windows Config.Address must be a device name such as COM3 or \\\\.\\COM10; see Config.Address and Config.UncheckedAddress. Config.VerifySettings makes Open on POSIX systems check that the port took the settings.
 
-Config.FlowControl sets RTS/CTS or XON/XOFF flow control, and DTR/DSR on Windows. The port Open returns also implements ModemLines: SetDTR and SetRTS drive the modem control outputs and ModemStatus reads CTS, DSR, RI and DCD.
+Config.FlowControl sets RTS/CTS, DTR/DSR or XON/XOFF flow control on every platform; DTR/DSR is the driver's on Windows and done in user space elsewhere. The port Open returns also implements ModemLines: SetDTR and SetRTS drive the modem control outputs and ModemStatus reads CTS, DSR, RI and DCD.
 
 On POSIX systems Read follows the io.Reader contract when the line goes away: it returns n == 0 with io.EOF once the other end hung up (an unplugged USB adapter, a closed pseudo-terminal) or with the OS error (for example EIO), never a negative count.
 
@@ -215,10 +215,11 @@ type Config struct {
 	// Timeout for Read, and on Windows for Write as well. Zero (NoTimeout) =
 	// no deadline. See the package documentation.
 	Timeout time.Duration
-	// Flow control. Empty = none. FlowRTSCTS and FlowXONXOFF work on every
-	// platform; FlowDTRDSR on Windows only, and Open fails with
-	// ErrUnsupportedPlatform for it elsewhere. FlowRTSCTS with RS485.Enabled
-	// is invalid: RS-485 drives RTS.
+	// Flow control. Empty = none. Every flow control works on every
+	// platform; FlowDTRDSR is the driver's on Windows and done in user
+	// space on POSIX systems, where Open fails on a port whose modem lines
+	// cannot be read. FlowRTSCTS with RS485.Enabled is invalid: RS-485
+	// drives RTS.
 	FlowControl FlowControl
 	// RS-485 options. Ignored unless Enabled is true.
 	RS485 RS485Config
@@ -361,7 +362,7 @@ FlowControl is the flow control of a port. Use the constants or ParseFlowControl
 const (
 	FlowNone    FlowControl = "none"     // No flow control
 	FlowRTSCTS  FlowControl = "rts-cts"  // Hardware flow control on RTS and CTS
-	FlowDTRDSR  FlowControl = "dtr-dsr"  // Hardware flow control on DTR and DSR (Windows only)
+	FlowDTRDSR  FlowControl = "dtr-dsr"  // Hardware flow control on DTR and DSR
 	FlowXONXOFF FlowControl = "xon-xoff" // Software flow control with XON (0x11) and XOFF (0x13)
 )
 ```

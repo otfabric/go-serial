@@ -310,9 +310,11 @@ func TestChaosRandomConfigs(t *testing.T) {
 				t.Fatalf("%s: Validate=%v baudOK=%v but Open err=%v", desc, validErr, baudOK, err)
 			}
 		case cfg.FlowControl == FlowDTRDSR:
-			// Valid, but termios has no DTR/DSR handshake.
-			if !errors.Is(err, ErrUnsupportedPlatform) {
-				t.Fatalf("%s: DTR/DSR flow control: Open err=%v; want ErrUnsupportedPlatform", desc, err)
+			// Valid; DTR/DSR reads the modem lines, which a pseudo-terminal
+			// may not have: an OS-level failure is fine, never a config or
+			// platform error.
+			if err != nil && (errors.Is(err, ErrInvalidConfig) || errors.Is(err, ErrUnsupportedPlatform)) {
+				t.Fatalf("%s: DTR/DSR flow control: Open err=%v", desc, err)
 			}
 		case cfg.Address != slave || cfg.RS485.Enabled:
 			// Wrong device or RS-485 on a pty: OS-level failure is fine,

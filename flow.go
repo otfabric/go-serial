@@ -13,7 +13,7 @@ type FlowControl string
 const (
 	FlowNone    FlowControl = "none"     // No flow control
 	FlowRTSCTS  FlowControl = "rts-cts"  // Hardware flow control on RTS and CTS
-	FlowDTRDSR  FlowControl = "dtr-dsr"  // Hardware flow control on DTR and DSR (Windows only)
+	FlowDTRDSR  FlowControl = "dtr-dsr"  // Hardware flow control on DTR and DSR
 	FlowXONXOFF FlowControl = "xon-xoff" // Software flow control with XON (0x11) and XOFF (0x13)
 )
 

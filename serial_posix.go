@@ -28,6 +28,9 @@ type port struct {
 	// SetRTS and SetDTR may drive their line.
 	lines Config
 
+	// flow does DTR/DSR flow control (nil under any other flow control).
+	flow *dsrFlow
+
 	// lineErrorBase is the receiver's error counters when the port opened
 	// (the driver counts from when it set the port up): LineErrors counts
 	// from it.
@@ -167,6 +170,14 @@ func (p *port) open(c *Config) (err error) {
 		p.close()
 		return fmt.Errorf("serial: open %s: %w", c.Address, err)
 	}
+	if c.FlowControl == FlowDTRDSR {
+		if p.flow, err = startDSRFlow(p.fd); err != nil {
+			p.close()
+			p.wake.close()
+			p.wake = nil
+			return fmt.Errorf("serial: open %s: %w", c.Address, err)
+		}
+	}
 	p.timeout = c.Timeout
 	p.lines = Config{FlowControl: c.FlowControl, RS485: RS485Config{Enabled: c.RS485.Enabled}}
 	// A device that keeps no counters leaves the base at 0; LineErrors then
@@ -210,6 +221,10 @@ func (p *port) Close() (err error) {
 			p.idle = sync.NewCond(&p.mu)
 		}
 		p.idle.Wait()
+	}
+	if p.flow != nil {
+		p.flow.halt()
+		p.flow = nil
 	}
 	restoreErr := p.restoreTermios()
 	if restoreErr != nil {
@@ -443,8 +458,8 @@ func newTermios(c *Config) (termios *syscall.Termios, err error) {
 		termios.Cc[syscall.VSTART] = XON
 		termios.Cc[syscall.VSTOP] = XOFF
 	case FlowDTRDSR:
-		err = fmt.Errorf("serial: flow control %s is supported on Windows only: %w", c.FlowControl, ErrUnsupportedPlatform)
-		return
+		// No termios flag: dsrFlow does it in user space once the port is
+		// open.
 	default:
 		err = fmt.Errorf("serial: unsupported flow control %q: %w", c.FlowControl, ErrInvalidConfig)
 		return
