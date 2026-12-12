@@ -116,6 +116,10 @@ The callback regression rows C1 to C12 (otfabric/engineering `standards/concurre
 | C11 Shutdown while a callback is abandoned | n/a: no callback to abandon and no worker goroutine; `Close` waits only for the library's own woken system calls (package documentation, "Timeouts and Close") |
 | C12 No callback is configured | n/a: nothing can be configured |
 
+### Security-event admission (OBS-R03)
+
+OBS-R03 (policy 1.11) asks that ordinary observation traffic cannot exhaust the capacity a library-owned observation or notification mechanism keeps for security-relevant events. go-serial has no such mechanism: no logger, metrics hook, observer or event queue, as above. Nothing in it admits, queues or drops an observation, so the rule has no mechanism to test.
+
 ## Coverage policy
 
 The gate is 90%: `coverage-min` in [ci.yml](.github/workflows/ci.yml) and `COVER_MIN` in the [Makefile](Makefile). Never lower it.
