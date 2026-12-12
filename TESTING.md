@@ -51,6 +51,9 @@ SERIAL_CHAOS_ITERATIONS=10 go test -race -run TestChaos .
 | `wait_poll_bsd_test.go` | freebsd, netbsd | The conversion of a time-out to `poll`'s argument. No job runs it |
 | `verify_posix_test.go` | darwin, linux, freebsd, openbsd, netbsd | `Config.VerifySettings`: the comparison of termios as set and as read back, the RS-485 read-back against a replaced ioctl that changes or drops a delay, and `Open` over a PTY, where a Linux PTY does not take a parity or other data bits |
 | `modem_posix_test.go` | darwin, linux, freebsd, openbsd, netbsd | Flow control: the termios bits of each mode and their read-back, `Open` with `VerifySettings` over a PTY, and XON/XOFF holding output over a PTY (skipped where the master takes no read deadline). Modem lines: `SetDTR`, `SetRTS` and `ModemStatus` against a replaced ioctl, `ErrLineInUse`, `ErrClosed`, and `ENOTTY` from a Linux PTY |
+| `flow_dsr_posix_test.go` | darwin, linux, freebsd, openbsd, netbsd | DTR/DSR flow control in user space against replaced modem, output and input-queue ioctls: the output held and resumed with DSR, DTR and its hysteresis, each ioctl's failure, the sampling goroutine and `halt`, and `Open` over a PTY with the replaced ioctls; without them `Open` fails with `ENOTTY` |
+| `flow_dsr_linux_test.go` | linux | Over a PTY, a suspended output (`TCXONC`) holds a `Write` until it resumes, and `TIOCINQ` counts unread bytes |
+| `TestCloseStopsDSRFlow`, `TestChaosDSRFlowDuringClose` | darwin, linux, freebsd, openbsd, netbsd | `Close` stops the sampling goroutine and resumes the output after 50 opens, and with DSR and the input queue changing at random during a `Read`, a `Write` and the modem-line methods; `ErrClosed` after `Close`; `leakCheck` fails the test if a goroutine outlives its port, no descriptor leaks |
 | `lineerrors_linux_test.go` | linux | `LineErrors` against a replaced `TIOCGICOUNT`: the counters taken from `Open`, the error wrap, `ErrClosed`; `ENOTTY` from a PTY, where `Open` still works |
 | `lineerrors_test.go`, `errno_test.go` | none | `LineErrors.Sub` and `Any`, the counting of the `ClearCommError` flags, and `errnoErr` |
 | `flow_test.go` | none | `FlowControl` parsing, text and validation, the lines flow control or RS-485 drive, and the Windows DCB flags, `EscapeCommFunction` functions and `GetCommModemStatus` bits against the Win32 header values |
@@ -89,7 +92,7 @@ The rows are those of the contract test matrix in otfabric/engineering `standard
 | L9, L10, L11 | Callbacks | n/a | No callbacks |
 | L12 | Queue at capacity | n/a | No queue. The wake pipe takes one byte, written once by `Close` |
 | L13 | Concurrent sessions | n/a | No sessions. One reader and one writer on a port: `TestChaosFullDuplexFragmentingRelay` |
-| L14 | Failure during construction | MUST | `TestOpenNonexistentDevice`, `TestOpenNotACharacterDevice`, `TestOpenNotATerminal`, `TestOpenRS485Unsupported`, `TestOpenVerifySettingsResetsPort`: the port is reset and the descriptor closed. Windows: `TestOpenAddress`, an address that is not a device name fails before `CreateFile`. `TestChaosOpenCloseChurn`, `TestCloseDoesNotLeakDescriptors`: the count of open descriptors. Not tested: a failure to create the wake pipe |
+| L14 | Failure during construction | MUST | `TestOpenNonexistentDevice`, `TestOpenNotACharacterDevice`, `TestOpenNotATerminal`, `TestOpenRS485Unsupported`, `TestOpenVerifySettingsResetsPort`, `TestCloseStopsDSRFlow` (DTR/DSR on a port whose DSR cannot be read): the port is reset and the descriptor closed, and no sampling goroutine is left. Windows: `TestOpenAddress`, an address that is not a device name fails before `CreateFile`. `TestChaosOpenCloseChurn`, `TestCloseDoesNotLeakDescriptors`: the count of open descriptors. Not tested: a failure to create the wake pipe |
 | L15 | `Shutdown(ctx)` | n/a | No graceful shutdown |
 | L16 | Close racing reconnect | n/a | No reconnect |
 
@@ -101,7 +104,7 @@ Rows that apply and have no test: L2 on a Windows port (it is tested on its gate
 
 ## Callback isolation matrix
 
-The callback regression rows C1 to C12 (otfabric/engineering `standards/concurrency.md`, policy 1.8, CONC-R01 and CONC-R02) cover application code that the library calls. go-serial has no such call site: `Config` has no function or interface field (`config.go`), the `Port` that `Open` returns is the caller's, not injected, and `ModemLines` is implemented by the library. The only function values are platform hooks set in `init` (`serial.go`, `serial_posix.go`, `serial_windows.go`), system-call seams that tests replace (`modemIoctl`, `icountIoctl`, `rs485Ioctl`, `createFile`) and the port's test hook, nil outside tests. There is no logger, metrics or observer, and no goroutine. The only caller-supplied input is the `[]byte` of `Read` and `Write`. No row has a mechanism to test.
+The callback regression rows C1 to C12 (otfabric/engineering `standards/concurrency.md`, policy 1.8, CONC-R01 and CONC-R02) cover application code that the library calls. go-serial has no such call site: `Config` has no function or interface field (`config.go`), the `Port` that `Open` returns is the caller's, not injected, and `ModemLines` is implemented by the library. The only function values are platform hooks set in `init` (`serial.go`, `serial_posix.go`, `serial_windows.go`), system-call seams that tests replace (`modemIoctl`, `icountIoctl`, `rs485Ioctl`, `createFile`) and the port's test hook, nil outside tests. There is no logger, metrics or observer. The one goroutine the library starts, the DTR/DSR sampler of a POSIX port (`flow_dsr_posix.go`), runs only library code and is stopped by `Close` (`TestCloseStopsDSRFlow`, `TestChaosDSRFlowDuringClose`). The only caller-supplied input is the `[]byte` of `Read` and `Write`. No row has a mechanism to test.
 
 | Row | Reason it does not apply |
 |---|---|
@@ -115,7 +118,7 @@ The callback regression rows C1 to C12 (otfabric/engineering `standards/concurre
 | C8 An observer or event consumer blocks or fails during a state change | n/a: no observer, event consumer or logger; failures are returned as errors ([ERRORS.md](ERRORS.md)) |
 | C9 A store commits and then fails or stops responding | n/a: no store or persistence |
 | C10 A callback panics or calls `runtime.Goexit` during a concurrent mutation | n/a: no callback, so no lock can be left held by one |
-| C11 Shutdown while a callback is abandoned | n/a: no callback to abandon and no worker goroutine; `Close` waits only for the library's own woken system calls (package documentation, "Timeouts and Close") |
+| C11 Shutdown while a callback is abandoned | n/a: no callback to abandon. `Close` waits only for the library's own woken system calls and, under DTR/DSR flow control, for one sample of its own sampler (package documentation, "Timeouts and Close") |
 | C12 No callback is configured | n/a: nothing can be configured |
 
 ## Coverage policy

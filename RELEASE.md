@@ -7,14 +7,19 @@
 - `FlowDTRDSR` on Linux, macOS and the BSDs, in user space: the port samples DSR every 2 ms and suspends its output in the driver while DSR is low, and drops DTR while 2048 or more received bytes wait unread, raising it at 512. `Open` with it no longer fails with `ErrUnsupportedPlatform`; it fails with the operating system's error on a port whose modem lines cannot be read. Bytes already in the UART's FIFO still go out after DSR drops ([LIMITATIONS.md](LIMITATIONS.md)).
 - `LineErrors` and `LineErrorCounter`, implemented by the port `Open` returns on Linux (`TIOCGICOUNT`, counted from the port's open) and Windows (`ClearCommError`, one per error flag reported): the framing errors, parity errors, overruns, buffer overruns and breaks the receiver flagged. macOS and the BSDs return `ErrUnsupportedPlatform`. On Linux MIPS the request number is MIPS's own `TIOCGICOUNT` (0x5492).
 
+### Changed
+
+- `Open` with `FlowDTRDSR` on Linux, macOS and the BSDs no longer fails with `ErrUnsupportedPlatform` (v0.6.0). Code that used that error to detect DTR/DSR support now gets a port, or the operating system's error on a port whose modem lines cannot be read. On those systems such a port runs one sampling goroutine until `Close`.
+
 ### Tests and CI
 
+- DTR/DSR: the user-space flow control against replaced ioctls, and over a PTY the output held by `TCXONC` until it resumes. `TestCloseStopsDSRFlow` (Close stops the sampling goroutine, also after a failed `Open`, with a goroutine-leak check) and `TestChaosDSRFlowDuringClose` (DSR and the input queue at random during `Read`, `Write`, the modem-line methods and a racing `Close`).
 - `LineErrors` against a replaced `TIOCGICOUNT`, over a PTY, and on a closed port on Windows; the `ClearCommError` flags counted; `LineErrors` in `TestChaosModemLinesDuringClose`.
 - `errnoErr`: the error of the raw ioctls, now tested on every platform; the success path of the modem-line and counter ioctls was not reached by any test.
 
 ### Documentation
 
-- API.md, ARCHITECTURE.md (the new files, `LineErrors` under the close gate), ERRORS.md (`ErrUnsupportedPlatform` and `ErrClosed` from `LineErrors`, the `serial: line errors:` wrap), LIMITATIONS.md (per platform; not verified on hardware), TESTING.md, README and the package documentation (`LineErrors` from any goroutine).
+- API.md, ARCHITECTURE.md (the new files, `LineErrors` under the close gate), ERRORS.md (`ErrUnsupportedPlatform` and `ErrClosed` from `LineErrors`, the `serial: line errors:` wrap), LIMITATIONS.md (per platform; not verified on hardware), TESTING.md, README and the package documentation (`LineErrors` from any goroutine; the DTR/DSR sampling goroutine and what it adds to `Close`). LIMITATIONS.md: DTR/DSR in user space and the cost of its sampling.
 
 ---
 
