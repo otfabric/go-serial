@@ -19,10 +19,8 @@ func suspendOutput(fd int, on bool) error {
 	if on {
 		req = syscall.TIOCSTART
 	}
-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), req, 0); errno != 0 {
-		return errno
-	}
-	return nil
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), req, 0)
+	return errnoErr(errno)
 }
 
 // inputQueue returns the bytes fd holds unread (FIONREAD).
