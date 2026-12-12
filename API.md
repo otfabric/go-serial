@@ -45,7 +45,7 @@ Concurrency, timeout and `Close` rules are stated once, in the package documenta
 | `StopBits` | `StopBits` | 1 | 1, 2 |
 | `Parity` | `Parity` | `ParityNone` | `N`, `E`, `O` |
 | `Timeout` | `time.Duration` | `NoTimeout` | Not negative. Applies to `Read`, and on Windows to `Write` |
-| `FlowControl` | `FlowControl` | `FlowNone` | `none`, `rts-cts`, `dtr-dsr`, `xon-xoff`; not `rts-cts` with RS-485 enabled. `dtr-dsr` is Windows only: elsewhere `Open` fails with `ErrUnsupportedPlatform` |
+| `FlowControl` | `FlowControl` | `FlowNone` | `none`, `rts-cts`, `dtr-dsr`, `xon-xoff`; not `rts-cts` with RS-485 enabled. On POSIX systems `dtr-dsr` is done in user space and `Open` fails on a port whose modem lines cannot be read |
 | `RS485` | `RS485Config` | disabled | Delays from 0 to `MaxRS485Delay`, when enabled |
 | `VerifySettings` | `bool` | false | POSIX: `Open` reads the settings back and fails when the port did not take the speed, data bits, stop bits, parity, flow control or, with RS-485, a delay. No effect on Windows |
 | `UncheckedAddress` | `bool` | false | Windows: `Open` passes `Address` to `CreateFile` as given, as before v0.5.0. No effect on POSIX |
@@ -65,7 +65,7 @@ Methods: `Normalized()` returns the config with the defaults filled in, and `Val
 | Flow control | POSIX | Windows |
 |---|---|---|
 | `FlowRTSCTS` | `CRTSCTS` | `fOutxCtsFlow`, `RTS_CONTROL_HANDSHAKE` |
-| `FlowDTRDSR` | `ErrUnsupportedPlatform` | `fOutxDsrFlow`, `DTR_CONTROL_HANDSHAKE` |
+| `FlowDTRDSR` | In user space: output suspended while DSR is low (`TCXONC`; `TIOCSTOP`/`TIOCSTART` on macOS and the BSDs), DTR dropped at 2048 unread bytes and raised at 512 ([LIMITATIONS.md](LIMITATIONS.md)) | `fOutxDsrFlow`, `DTR_CONTROL_HANDSHAKE` |
 | `FlowXONXOFF` | `IXON`, `IXOFF`, `VSTART` = XON, `VSTOP` = XOFF | `fOutX`, `fInX`, `XonChar`, `XoffChar`; the driver's `XonLim` and `XoffLim`, or 2048 and 512 |
 
 `ModemLines` is implemented by the port `Open` returns on Linux, macOS, the BSDs and Windows (`p.(serial.ModemLines)`):
@@ -77,6 +77,16 @@ Methods: `Normalized()` returns the config with the defaults filled in, and `Val
 | `ModemStatus() (ModemStatus, error)` | `TIOCMGET` | `GetCommModemStatus` |
 
 `ModemStatus` has `CTS`, `DSR`, `RI` and `DCD`, true when asserted. `Close` does not restore the levels `SetDTR` and `SetRTS` set ([ARCHITECTURE.md](ARCHITECTURE.md#state-saved-and-restored)). `SetRTS` returns `ErrLineInUse` under `FlowRTSCTS` or with RS-485 enabled, `SetDTR` under `FlowDTRDSR`; a closed port returns `ErrClosed`; a port without modem lines (a pseudo-terminal) returns the operating system's error, wrapped as `serial: set DTR: …`, `serial: set RTS: …` or `serial: modem status: …`.
+
+`LineErrorCounter` is implemented by the port `Open` returns on Linux and Windows (`p.(serial.LineErrorCounter)`): `LineErrors() (LineErrors, error)` counts the characters the receiver flagged since the port opened — `Framing`, `Parity`, `Overrun`, `BufferOverrun` and `Break`; `LineErrors.Sub` is the counts since an earlier reading and `LineErrors.Any` whether any is not 0 — so a caller can say why a frame arrived broken (a parity setting or baud rate that does not match the device's, a break on the line).
+
+| Platform | Source |
+|---|---|
+| Linux | `TIOCGICOUNT` (`struct serial_icounter_struct`), less the reading taken when the port opened |
+| Windows | `ClearCommError`: each error flag it reports adds 1 (Windows reports that an error happened since the last call, not on how many characters) |
+| macOS, the BSDs | `ErrUnsupportedPlatform` |
+
+A device that keeps no counters (a pseudo-terminal) returns the operating system's error, wrapped as `serial: line errors: …`; a closed port returns `ErrClosed`.
 
 ## `modbus`
 

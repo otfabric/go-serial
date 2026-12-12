@@ -16,10 +16,14 @@ One Read and one Write may run concurrently on the same Port (full-duplex).
 Do not run multiple concurrent Readers or Writers. On Windows the port is a
 synchronous handle, so a Write issued while a Read waits may wait for that
 Read to return; use a finite Timeout there when reading and writing from
-separate goroutines. The ModemLines methods may be called from any goroutine,
-also while a Read or Write runs; on Windows such a call may likewise wait for
-a pending Read. Close waits for them as it does for Read and Write, and they
-return ErrClosed after Close.
+separate goroutines. The ModemLines methods and LineErrors may be called from
+any goroutine, also while a Read or Write runs; on Windows such a call may
+likewise wait for a pending Read. Close waits for them as it does for Read and
+Write, and they return ErrClosed after Close.
+
+Open starts no goroutine, except on POSIX systems under Config.FlowControl
+FlowDTRDSR: that port samples DSR in a goroutine of its own, which Close
+stops. A port that is never closed keeps it running.
 
 # Timeouts and Close
 
@@ -43,16 +47,19 @@ and every Read and Write waits in poll or select beside a wake descriptor
 that Close signals, so Close returns once each woken call has left the
 non-blocking system call it was in, then restores the termios settings
 (applied at once, without waiting for output to drain) and closes the
-descriptor; those two system calls take as long as the driver takes. The
-Windows bound, which depends on the driver honouring the cancel, is in
+descriptor; those two system calls take as long as the driver takes. Under
+Config.FlowControl FlowDTRDSR, Close first stops the port's sampling
+goroutine, waiting for at most one sample (three non-blocking ioctls), and
+resumes the output. The Windows bound, which depends on the driver honouring the cancel, is in
 LIMITATIONS.md.
 
 On Windows Config.Address must be a device name such as COM3 or \\.\COM10;
 see Config.Address and Config.UncheckedAddress. Config.VerifySettings makes
 Open on POSIX systems check that the port took the settings.
 
-Config.FlowControl sets RTS/CTS or XON/XOFF flow control, and DTR/DSR on
-Windows. The port Open returns also implements ModemLines: SetDTR and SetRTS
+Config.FlowControl sets RTS/CTS, DTR/DSR or XON/XOFF flow control on every
+platform; DTR/DSR is the driver's on Windows and done in user space
+elsewhere. The port Open returns also implements ModemLines: SetDTR and SetRTS
 drive the modem control outputs and ModemStatus reads CTS, DSR, RI and DCD.
 
 On POSIX systems Read follows the io.Reader contract when the line goes
