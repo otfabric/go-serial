@@ -309,18 +309,20 @@ func TestChaosRandomConfigs(t *testing.T) {
 			if !errors.Is(err, ErrInvalidConfig) {
 				t.Fatalf("%s: Validate=%v baudOK=%v but Open err=%v", desc, validErr, baudOK, err)
 			}
+		case cfg.Address != slave || cfg.RS485.Enabled:
+			// Wrong device or RS-485 on a pty: OS-level failure is fine,
+			// but it must be a real error, never a config error. This comes
+			// before DTR/DSR: outside Linux, RS-485 fails Open with
+			// ErrUnsupportedPlatform whatever the flow control.
+			if err != nil && errors.Is(err, ErrInvalidConfig) {
+				t.Fatalf("%s: valid config rejected as invalid: %v", desc, err)
+			}
 		case cfg.FlowControl == FlowDTRDSR:
 			// Valid; DTR/DSR reads the modem lines, which a pseudo-terminal
 			// may not have: an OS-level failure is fine, never a config or
 			// platform error.
 			if err != nil && (errors.Is(err, ErrInvalidConfig) || errors.Is(err, ErrUnsupportedPlatform)) {
 				t.Fatalf("%s: DTR/DSR flow control: Open err=%v", desc, err)
-			}
-		case cfg.Address != slave || cfg.RS485.Enabled:
-			// Wrong device or RS-485 on a pty: OS-level failure is fine,
-			// but it must be a real error, never a config error.
-			if err != nil && errors.Is(err, ErrInvalidConfig) {
-				t.Fatalf("%s: valid config rejected as invalid: %v", desc, err)
 			}
 		default:
 			if err != nil {
