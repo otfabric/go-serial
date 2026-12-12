@@ -1,6 +1,17 @@
 # go-serial Releases
 
-## Unreleased
+## v0.7.0
+
+**Date:** 2026-12-12
+**Previous release:** v0.6.0
+
+## Summary
+
+Line errors, and DTR/DSR flow control on every platform. The port `Open` returns implements the new `LineErrorCounter`: `LineErrors` counts the framing errors, parity errors, overruns, buffer overruns and breaks the receiver flagged (Linux and Windows). `FlowDTRDSR` now works on Linux, macOS and the BSDs as well, in user space. The API change is additive: `LineErrors` and `LineErrorCounter`. One behaviour changes: `Open` with `FlowDTRDSR` on a POSIX system no longer fails with `ErrUnsupportedPlatform`. The repository adopts otfabric/engineering policy 1.11.
+
+Contributed by @MatthewReed303 in [#21](https://github.com/otfabric/go-serial/pull/21) and [#22](https://github.com/otfabric/go-serial/pull/22). Thank you.
+
+## Changes
 
 ### Added
 
@@ -19,7 +30,12 @@
 
 ### Documentation
 
+- The package documentation and `Port.Close` on POSIX state the worst-case latency of `Close`: no timeout is involved ([#19](https://github.com/otfabric/go-serial/pull/19)).
 - API.md, ARCHITECTURE.md (the new files, `LineErrors` under the close gate), ERRORS.md (`ErrUnsupportedPlatform` and `ErrClosed` from `LineErrors`, the `serial: line errors:` wrap), LIMITATIONS.md (per platform; not verified on hardware), TESTING.md, README and the package documentation (`LineErrors` from any goroutine; the DTR/DSR sampling goroutine and what it adds to `Close`). LIMITATIONS.md: DTR/DSR in user space and the cost of its sampling.
+
+### Policy
+
+- otfabric/engineering policy 1.9 → 1.11, checker v1.11.2 ([#19](https://github.com/otfabric/go-serial/pull/19) moved 1.6 → 1.9, [#23](https://github.com/otfabric/go-serial/pull/23) 1.9 → 1.11). OBS-R03 has no mechanism to test here: go-serial has no logger, metrics hook, observer or event queue (TESTING.md).
 
 ---
 

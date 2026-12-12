@@ -6,9 +6,9 @@ go-serial is pre-1.0. Security fixes are released on the minor line of the lates
 
 | Version | Supported |
 |---------|-----------|
-| 0.6.x | Yes, from its first release |
-| 0.5.x | Yes, until v0.6.0 is released |
-| < 0.5 | No; upgrade to the latest release |
+| 0.7.x | Yes, from its first release |
+| 0.6.x | Yes, until v0.7.0 is released |
+| < 0.6 | No; upgrade to the latest release |
 
 ## Reporting a vulnerability
 
