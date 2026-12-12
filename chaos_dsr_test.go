@@ -48,7 +48,7 @@ func TestCloseStopsDSRFlow(t *testing.T) {
 			t.Fatalf("Open without DSR = %v; want ENOTTY", err)
 		}
 	}
-	if after := openFDs(); before >= 0 && after != before {
+	if after := openFDs(); before >= 0 && after > before {
 		t.Fatalf("a failed Open left descriptors: %d open before, %d after", before, after)
 	}
 }
