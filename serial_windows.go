@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -34,6 +35,11 @@ type port struct {
 	// lines holds the flow control and RS-485 settings that decide whether
 	// SetRTS and SetDTR may drive their line.
 	lines Config
+
+	// lineErrorsMu guards lineErrors, the error flags ClearCommError has
+	// reported since the port opened, counted.
+	lineErrorsMu sync.Mutex
+	lineErrors   LineErrors
 }
 
 // newPort allocates a new serial port (internal use).
@@ -323,6 +329,23 @@ func (p *port) setLine(name string, rts, on bool) error {
 		return fmt.Errorf("serial: set %s: %w", name, err)
 	}
 	return nil
+}
+
+// LineErrors returns the error flags ClearCommError reported since the port
+// opened, each flag counted once per call that found it set.
+func (p *port) LineErrors() (LineErrors, error) {
+	if err := p.gate.begin(); err != nil {
+		return LineErrors{}, err
+	}
+	defer p.gate.end()
+	var flags uint32
+	if err := clearCommError(p.handle, &flags, nil); err != nil {
+		return LineErrors{}, fmt.Errorf("serial: line errors: %w", err)
+	}
+	p.lineErrorsMu.Lock()
+	defer p.lineErrorsMu.Unlock()
+	addCommErrors(&p.lineErrors, flags)
+	return p.lineErrors, nil
 }
 
 // ModemStatus reads CTS, DSR, RI and DCD (GetCommModemStatus).

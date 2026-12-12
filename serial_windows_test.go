@@ -425,3 +425,14 @@ func TestModemLinesClosedWindows(t *testing.T) {
 		t.Errorf("ModemStatus after Close: %v", err)
 	}
 }
+
+// TestLineErrorsClosedWindows: LineErrors on a closed port returns ErrClosed
+// without a call to the driver.
+func TestLineErrorsClosedWindows(t *testing.T) {
+	p := newPort()
+	p.gate.shut(func() {}, time.Millisecond)
+	var c LineErrorCounter = p
+	if _, err := c.LineErrors(); !errors.Is(err, ErrClosed) {
+		t.Errorf("LineErrors after Close: %v", err)
+	}
+}

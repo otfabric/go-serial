@@ -1,5 +1,22 @@
 # go-serial Releases
 
+## Unreleased
+
+### Added
+
+- `LineErrors` and `LineErrorCounter`, implemented by the port `Open` returns on Linux (`TIOCGICOUNT`, counted from the port's open) and Windows (`ClearCommError`, one per error flag reported): the framing errors, parity errors, overruns, buffer overruns and breaks the receiver flagged. macOS and the BSDs return `ErrUnsupportedPlatform`. On Linux MIPS the request number is MIPS's own `TIOCGICOUNT` (0x5492).
+
+### Tests and CI
+
+- `LineErrors` against a replaced `TIOCGICOUNT`, over a PTY, and on a closed port on Windows; the `ClearCommError` flags counted; `LineErrors` in `TestChaosModemLinesDuringClose`.
+- `errnoErr`: the error of the raw ioctls, now tested on every platform; the success path of the modem-line and counter ioctls was not reached by any test.
+
+### Documentation
+
+- API.md, ARCHITECTURE.md (the new files, `LineErrors` under the close gate), ERRORS.md (`ErrUnsupportedPlatform` and `ErrClosed` from `LineErrors`, the `serial: line errors:` wrap), LIMITATIONS.md (per platform; not verified on hardware), TESTING.md, README and the package documentation (`LineErrors` from any goroutine).
+
+---
+
 ## v0.6.0
 
 **Date:** 2026-11-19

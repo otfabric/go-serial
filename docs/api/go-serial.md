@@ -14,7 +14,7 @@ Open copies and normalizes Config; the caller owns the returned Port and must Cl
 
 #### Concurrency {#hdr-Concurrency}
 
-One Read and one Write may run concurrently on the same Port (full-duplex). Do not run multiple concurrent Readers or Writers. On Windows the port is a synchronous handle, so a Write issued while a Read waits may wait for that Read to return; use a finite Timeout there when reading and writing from separate goroutines. The ModemLines methods may be called from any goroutine, also while a Read or Write runs; on Windows such a call may likewise wait for a pending Read. Close waits for them as it does for Read and Write, and they return ErrClosed after Close.
+One Read and one Write may run concurrently on the same Port (full-duplex). Do not run multiple concurrent Readers or Writers. On Windows the port is a synchronous handle, so a Write issued while a Read waits may wait for that Read to return; use a finite Timeout there when reading and writing from separate goroutines. The ModemLines methods and LineErrors may be called from any goroutine, also while a Read or Write runs; on Windows such a call may likewise wait for a pending Read. Close waits for them as it does for Read and Write, and they return ErrClosed after Close.
 
 #### Timeouts and Close {#hdr-Timeouts_and_Close}
 
@@ -397,6 +397,49 @@ func (f *FlowControl) UnmarshalText(text []byte) error
 ```
 
 UnmarshalText implements encoding.TextUnmarshaler. Accepts what ParseFlowControl accepts.
+
+### type LineErrorCounter
+
+```go
+type LineErrorCounter interface {
+	// LineErrors returns the counts since the port was opened.
+	LineErrors() (LineErrors, error)
+}
+```
+
+LineErrorCounter is implemented by the port Open returns on Linux and Windows (p.(serial.LineErrorCounter)). On macOS and the BSDs LineErrors returns ErrUnsupportedPlatform; a device that keeps no counters (a pseudo-terminal) returns the operating system's error, wrapped as "serial: line errors: …".
+
+### type LineErrors
+
+```go
+type LineErrors struct {
+	Framing       uint64
+	Parity        uint64
+	Overrun       uint64
+	BufferOverrun uint64
+	Break         uint64
+}
+```
+
+LineErrors counts the characters the port's receiver flagged since the port was opened: a framing error (no stop bit where one belongs: a different baud rate or character size, or noise), a parity error (the parity bit does not match), an overrun (the UART lost characters it had no room for), a buffer overrun (the driver's receive buffer was full) and a break (the line held at space for longer than a character).
+
+What a flagged character reads as depends on the platform: on Linux, with parity checking on (Config.Parity even or odd), a framing or parity error and a break read as a 0 byte; without it a framing error reads as the character received.
+
+#### func (LineErrors) Any
+
+```go
+func (e LineErrors) Any() bool
+```
+
+Any reports whether any count is not zero.
+
+#### func (LineErrors) Sub
+
+```go
+func (e LineErrors) Sub(before LineErrors) LineErrors
+```
+
+Sub returns the counts since an earlier reading: e minus before, each count at least 0.
 
 ### type ModemLines
 

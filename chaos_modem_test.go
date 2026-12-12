@@ -16,12 +16,13 @@ import (
 	"time"
 )
 
-// TestChaosModemLinesDuringClose drives SetDTR, SetRTS and ModemStatus from
-// several goroutines while a Read and a Write run on the same port, and
-// Close lands at a random moment. No call may panic or reach a closed
-// descriptor; SetRTS under RTS/CTS flow control returns ErrLineInUse or
-// ErrClosed and nothing else; any other error is ErrClosed or the operating
-// system's (ENOTTY from a Linux PTY, which has no modem lines); a call that
+// TestChaosModemLinesDuringClose drives SetDTR, SetRTS, ModemStatus and
+// LineErrors from several goroutines while a Read and a Write run on the same
+// port, and Close lands at a random moment. No call may panic or reach a
+// closed descriptor; SetRTS under RTS/CTS flow control returns ErrLineInUse
+// or ErrClosed and nothing else; any other error is ErrClosed, the operating
+// system's (ENOTTY from a Linux PTY, which has no modem lines or counters) or,
+// for LineErrors on macOS and the BSDs, ErrUnsupportedPlatform; a call that
 // starts after Close returned gets ErrClosed; and no descriptor leaks.
 func TestChaosModemLinesDuringClose(t *testing.T) {
 	r := chaosRand(t)
@@ -37,6 +38,7 @@ func TestChaosModemLinesDuringClose(t *testing.T) {
 			t.Fatalf("round %d %s: %v", round, flow, err)
 		}
 		lines := p.(ModemLines)
+		counter := p.(LineErrorCounter)
 		desc := fmt.Sprintf("round %d %s", round, flow)
 
 		drained := make(chan struct{})
@@ -89,14 +91,21 @@ func TestChaosModemLinesDuringClose(t *testing.T) {
 				for {
 					after := closed.Load()
 					var err error
-					op := wr.Intn(3)
+					op := wr.Intn(4)
 					switch op {
 					case 0:
 						err = lines.SetDTR(wr.Intn(2) == 0)
 					case 1:
 						err = lines.SetRTS(wr.Intn(2) == 0)
-					default:
+					case 2:
 						_, err = lines.ModemStatus()
+					default:
+						// A PTY keeps no counters (ENOTTY on Linux); macOS
+						// and the BSDs have none (ErrUnsupportedPlatform).
+						_, err = counter.LineErrors()
+						if errors.Is(err, ErrUnsupportedPlatform) {
+							err = nil
+						}
 					}
 					var errno syscall.Errno
 					switch {
