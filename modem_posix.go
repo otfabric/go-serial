@@ -14,10 +14,7 @@ import (
 // with the line bits; tests replace it.
 var modemIoctl = func(fd int, req uintptr, bits *int32) error {
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), req, uintptr(unsafe.Pointer(bits)))
-	if errno != 0 {
-		return errno
-	}
-	return nil
+	return errnoErr(errno)
 }
 
 // SetDTR asserts or clears Data Terminal Ready (TIOCMBIS or TIOCMBIC).
