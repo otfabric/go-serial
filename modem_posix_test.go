@@ -150,8 +150,9 @@ func TestFlowControlTermios(t *testing.T) {
 		xon.Cc[syscall.VSTART] != XON || xon.Cc[syscall.VSTOP] != XOFF {
 		t.Errorf("XON/XOFF: %+v", xon)
 	}
-	if _, err := newTermios(&Config{FlowControl: FlowDTRDSR}); !errors.Is(err, ErrUnsupportedPlatform) {
-		t.Errorf("DTR/DSR: %v", err)
+	// DTR/DSR has no termios flag: the port does it in user space (dsrFlow).
+	if dsr := mustTermios(t, Config{FlowControl: FlowDTRDSR}); dsr.Cflag&crtscts != 0 || dsr.Iflag&(syscall.IXON|syscall.IXOFF) != 0 {
+		t.Errorf("DTR/DSR sets termios flow bits: %+v", dsr)
 	}
 	if _, err := newTermios(&Config{FlowControl: "bogus"}); !errors.Is(err, ErrInvalidConfig) {
 		t.Errorf("unknown flow control: %v", err)
@@ -169,9 +170,9 @@ func TestFlowControlTermios(t *testing.T) {
 }
 
 // TestOpenFlowControlOverPTY: Open sets the flow control on a real terminal
-// and, with VerifySettings, reads it back; DTR/DSR flow control is refused.
-// A pseudo-terminal has no modem lines, so the modem-line ioctls fail there
-// with the operating system's error.
+// and, with VerifySettings, reads it back. A pseudo-terminal has no modem
+// lines, so the modem-line ioctls fail there with the operating system's
+// error, and so does Open with DTR/DSR flow control, which reads DSR.
 func TestOpenFlowControlOverPTY(t *testing.T) {
 	master, slave, err := openPTY()
 	if err != nil {
@@ -185,8 +186,10 @@ func TestOpenFlowControlOverPTY(t *testing.T) {
 		}
 		_ = p.Close()
 	}
-	if _, err := Open(&Config{Address: slave, FlowControl: FlowDTRDSR}); !errors.Is(err, ErrUnsupportedPlatform) {
-		t.Errorf("DTR/DSR: %v", err)
+	if _, err := Open(&Config{Address: slave, FlowControl: FlowDTRDSR}); err == nil || errors.Is(err, ErrUnsupportedPlatform) {
+		t.Errorf("DTR/DSR on a pseudo-terminal: %v", err)
+	} else if runtime.GOOS == "linux" && !errors.Is(err, syscall.ENOTTY) {
+		t.Errorf("DTR/DSR on a pseudo-terminal: %v; want ENOTTY", err)
 	}
 
 	p, err := Open(&Config{Address: slave})

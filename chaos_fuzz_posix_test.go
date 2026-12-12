@@ -11,10 +11,9 @@ import (
 
 // FuzzTermiosAgreesWithValidate: whenever Validate and the platform baud
 // table accept a config, building termios for it must succeed — the two
-// layers of validation must never disagree. The one exception is DTR/DSR
-// flow control, which Validate accepts and termios refuses with
-// ErrUnsupportedPlatform. The termios built must carry the flow control
-// asked for, as the read-back of VerifySettings sees it.
+// layers of validation must never disagree. The termios built must carry the
+// flow control asked for, as the read-back of VerifySettings sees it; DTR/DSR
+// has no termios flag and carries none.
 func FuzzTermiosAgreesWithValidate(f *testing.F) {
 	f.Add(9600, uint8(8), uint8(1), "N", "")
 	f.Add(0, uint8(0), uint8(0), "", "none")
@@ -27,12 +26,6 @@ func FuzzTermiosAgreesWithValidate(f *testing.F) {
 		n := c.Normalized()
 		tio, err := newTermios(&n)
 		accepted := c.Validate() == nil && isBaudRateSupported(n.BaudRate)
-		if accepted && n.FlowControl == FlowDTRDSR {
-			if !errors.Is(err, ErrUnsupportedPlatform) {
-				t.Fatalf("DTR/DSR config %+v: newTermios = %v; want ErrUnsupportedPlatform", c, err)
-			}
-			return
-		}
 		if accepted && err != nil {
 			t.Fatalf("config %+v passes validation but newTermios fails: %v", c, err)
 		}
@@ -42,7 +35,12 @@ func FuzzTermiosAgreesWithValidate(f *testing.F) {
 			}
 			return
 		}
-		if got := termiosFlow(tio); got != n.FlowControl {
+		want := n.FlowControl
+		if want == FlowDTRDSR {
+			// No termios flag: the port does DTR/DSR in user space.
+			want = FlowNone
+		}
+		if got := termiosFlow(tio); got != want {
 			t.Fatalf("config %+v: termios carries flow control %s", c, got)
 		}
 	})

@@ -33,6 +33,8 @@ example (demo)      modbus (presets)      callers such as go-modbus
 | `lineerrors_posix.go`, `lineerrors_linux.go`, `lineerrors_bsd.go` | POSIX; linux; darwin and the BSDs | `LineErrors` of the POSIX `port`: on Linux `TIOCGICOUNT` through the `icountIoctl` variable, which tests replace, less the reading `open` takes; elsewhere `ErrUnsupportedPlatform` |
 | `icount_linux.go`, `icount_linux_mipsx.go` | linux, Linux MIPS | The `TIOCGICOUNT` request number: 0x545D, and 0x5492 on MIPS |
 | `flow_linux.go`, `flow_ccts.go`, `flow_crtscts.go` | linux; darwin, freebsd; netbsd, openbsd | The `CRTSCTS` value of each system, which the `syscall` package does not export |
+| `flow_dsr_posix.go` | darwin, linux, freebsd, openbsd, netbsd | `dsrFlow`: DTR/DSR flow control in user space, sampling DSR and the input queue every 2 ms, through the `modemIoctl`, `outputIoctl` and `inputQueueIoctl` variables, which tests replace |
+| `flow_dsr_linux.go`, `flow_dsr_bsd.go`, `flow_tcxonc_*.go` | linux; darwin and the BSDs; Linux per architecture | Suspending and resuming output (`TCXONC`, or `TIOCSTOP` and `TIOCSTART`) and reading the input queue (`TIOCINQ`, `FIONREAD`) |
 | `serial_linux.go`, `serial_darwin.go`, `serial_bsd.go`, `serial_openbsd.go` | per OS | Baud rate and character size tables, `tcsetattr`, `tcgetattr` |
 | `termios_*.go` | per OS and architecture | Input and output speed fields of `Termios`, Linux MIPS separately |
 | `wait_posix.go` | POSIX | `waitFD`: deadline loop that retries `EINTR` |
@@ -70,7 +72,7 @@ The descriptor is opened with `O_NOCTTY|O_NDELAY|O_CLOEXEC`, so it does not bloc
 
 ## Goroutines and ownership
 
-Production code starts no goroutines. A blocking `Read` or `Write` runs on the caller's goroutine. `Port` holds no internal buffer.
+Production code starts one goroutine: a POSIX port opened with `FlowDTRDSR` samples DSR and its input queue in its own goroutine, which `Close` stops before it closes the descriptor. A blocking `Read` or `Write` runs on the caller's goroutine. `Port` holds no internal buffer.
 
 Each port has one mutex, and nothing is called while it is held except the system calls of `Close`:
 

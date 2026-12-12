@@ -33,10 +33,11 @@ type Config struct {
 	// Timeout for Read, and on Windows for Write as well. Zero (NoTimeout) =
 	// no deadline. See the package documentation.
 	Timeout time.Duration
-	// Flow control. Empty = none. FlowRTSCTS and FlowXONXOFF work on every
-	// platform; FlowDTRDSR on Windows only, and Open fails with
-	// ErrUnsupportedPlatform for it elsewhere. FlowRTSCTS with RS485.Enabled
-	// is invalid: RS-485 drives RTS.
+	// Flow control. Empty = none. Every flow control works on every
+	// platform; FlowDTRDSR is the driver's on Windows and done in user
+	// space on POSIX systems, where Open fails on a port whose modem lines
+	// cannot be read. FlowRTSCTS with RS485.Enabled is invalid: RS-485
+	// drives RTS.
 	FlowControl FlowControl
 	// RS-485 options. Ignored unless Enabled is true.
 	RS485 RS485Config

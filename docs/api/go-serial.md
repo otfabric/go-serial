@@ -16,17 +16,19 @@ Open copies and normalizes Config; the caller owns the returned Port and must Cl
 
 One Read and one Write may run concurrently on the same Port (full-duplex). Do not run multiple concurrent Readers or Writers. On Windows the port is a synchronous handle, so a Write issued while a Read waits may wait for that Read to return; use a finite Timeout there when reading and writing from separate goroutines. The ModemLines methods and LineErrors may be called from any goroutine, also while a Read or Write runs; on Windows such a call may likewise wait for a pending Read. Close waits for them as it does for Read and Write, and they return ErrClosed after Close.
 
+Open starts no goroutine, except on POSIX systems under Config.FlowControl FlowDTRDSR: that port samples DSR in a goroutine of its own, which Close stops. A port that is never closed keeps it running.
+
 #### Timeouts and Close {#hdr-Timeouts_and_Close}
 
 Config.Timeout applies to Read on all platforms; Write timeout is honored on Windows when Timeout > 0, where a Write that runs out of time returns the number of bytes written and ErrTimeout. It is not applied on POSIX, where Write blocks while the driver's output buffer is full and returns once all bytes are written or an error occurs. On every platform Write returns n \< len(b) only with an error. Timeout == 0 means Read may block indefinitely until data arrives (or the fd/handle is closed by the OS).
 
 Close restores prior termios/DCB settings when possible, then closes the fd/handle. Close may be called more than once and from several goroutines. Close also cancels I/O: a Read or Write in progress in another goroutine returns ErrClosed, Close waits until it has returned before it closes the descriptor or handle, and Read and Write after Close return ErrClosed. On Windows the cancel is CancelIoEx on the port's handle.
 
-On POSIX systems Close involves no timeout. The descriptor is non-blocking and every Read and Write waits in poll or select beside a wake descriptor that Close signals, so Close returns once each woken call has left the non-blocking system call it was in, then restores the termios settings (applied at once, without waiting for output to drain) and closes the descriptor; those two system calls take as long as the driver takes. The Windows bound, which depends on the driver honouring the cancel, is in LIMITATIONS.md.
+On POSIX systems Close involves no timeout. The descriptor is non-blocking and every Read and Write waits in poll or select beside a wake descriptor that Close signals, so Close returns once each woken call has left the non-blocking system call it was in, then restores the termios settings (applied at once, without waiting for output to drain) and closes the descriptor; those two system calls take as long as the driver takes. Under Config.FlowControl FlowDTRDSR, Close first stops the port's sampling goroutine, waiting for at most one sample (three non-blocking ioctls), and resumes the output. The Windows bound, which depends on the driver honouring the cancel, is in LIMITATIONS.md.
 
 On Windows Config.Address must be a device name such as COM3 or \\\\.\\COM10; see Config.Address and Config.UncheckedAddress. Config.VerifySettings makes Open on POSIX systems check that the port took the settings.
 
-Config.FlowControl sets RTS/CTS or XON/XOFF flow control, and DTR/DSR on Windows. The port Open returns also implements ModemLines: SetDTR and SetRTS drive the modem control outputs and ModemStatus reads CTS, DSR, RI and DCD.
+Config.FlowControl sets RTS/CTS, DTR/DSR or XON/XOFF flow control on every platform; DTR/DSR is the driver's on Windows and done in user space elsewhere. The port Open returns also implements ModemLines: SetDTR and SetRTS drive the modem control outputs and ModemStatus reads CTS, DSR, RI and DCD.
 
 On POSIX systems Read follows the io.Reader contract when the line goes away: it returns n == 0 with io.EOF once the other end hung up (an unplugged USB adapter, a closed pseudo-terminal) or with the OS error (for example EIO), never a negative count.
 
@@ -215,10 +217,11 @@ type Config struct {
 	// Timeout for Read, and on Windows for Write as well. Zero (NoTimeout) =
 	// no deadline. See the package documentation.
 	Timeout time.Duration
-	// Flow control. Empty = none. FlowRTSCTS and FlowXONXOFF work on every
-	// platform; FlowDTRDSR on Windows only, and Open fails with
-	// ErrUnsupportedPlatform for it elsewhere. FlowRTSCTS with RS485.Enabled
-	// is invalid: RS-485 drives RTS.
+	// Flow control. Empty = none. Every flow control works on every
+	// platform; FlowDTRDSR is the driver's on Windows and done in user
+	// space on POSIX systems, where Open fails on a port whose modem lines
+	// cannot be read. FlowRTSCTS with RS485.Enabled is invalid: RS-485
+	// drives RTS.
 	FlowControl FlowControl
 	// RS-485 options. Ignored unless Enabled is true.
 	RS485 RS485Config
@@ -361,7 +364,7 @@ FlowControl is the flow control of a port. Use the constants or ParseFlowControl
 const (
 	FlowNone    FlowControl = "none"     // No flow control
 	FlowRTSCTS  FlowControl = "rts-cts"  // Hardware flow control on RTS and CTS
-	FlowDTRDSR  FlowControl = "dtr-dsr"  // Hardware flow control on DTR and DSR (Windows only)
+	FlowDTRDSR  FlowControl = "dtr-dsr"  // Hardware flow control on DTR and DSR
 	FlowXONXOFF FlowControl = "xon-xoff" // Software flow control with XON (0x11) and XOFF (0x13)
 )
 ```
